@@ -111,6 +111,76 @@ class DelayLine
         return (((a * f) - b_neg) * f + c) * f + x0;
     }
 
+    inline const T ReadLagrange4(float delay) const
+    {
+        // adapted from faust
+        const float   o    = 1.49999f;
+        const float   dmo  = fmax(delay, o) - o;
+        const int32_t id   = static_cast<int32_t>(dmo);
+        const float   fd   = o + (dmo - static_cast<float>(id));
+        const float   fdm1 = fd - 1.f;
+        const float   fdm2 = fd - 2.f;
+        const float   fdm3 = fd - 3.f;
+        const float   fdm4 = fd - 4.f;
+
+        const int32_t idt = (write_ptr_ + id + max_size);
+        const T       d0  = line_[(idt) % max_size];
+        const T       d1  = line_[(idt + 1) % max_size];
+        const T       d2  = line_[(idt + 2) % max_size];
+        const T       d3  = line_[(idt + 3) % max_size];
+        const T       d4  = line_[(idt + 4) % max_size];
+
+        return (d0 * (fdm1 * fdm2 * fdm3 * fdm4 / 24.0f))
+               + (d1 * ((0.0f - fd * fdm2 * fdm3 * fdm4) / 6.0f))
+               + (d2 * (fd * fdm1 * fdm3 * fdm4 / 4.0f))
+               + (d3 * ((0.0f - fd * fdm1 * fdm2 * fdm4) / 6.0f))
+               + (d4 * (fd * fdm1 * fdm2 * fdm3 / 24.0f));
+    }
+
+    inline const T ReadLagrange5(float delay) const
+    {
+        int32_t delayInt  = static_cast<int32_t>(delay);
+        float   delayFrac = delay - static_cast<float>(delayInt);
+
+        if(delayInt >= 2)
+        {
+            delayFrac += 2.f;
+            delayInt -= 2;
+        }
+
+        auto index1 = (write_ptr_ + delayInt + max_size) % max_size;
+        auto index2 = (index1 + 1) % max_size;
+        auto index3 = (index2 + 1) % max_size;
+        auto index4 = (index3 + 1) % max_size;
+        auto index5 = (index4 + 1) % max_size;
+        auto index6 = (index5 + 1) % max_size;
+
+        auto value1 = line_[index1];
+        auto value2 = line_[index2];
+        auto value3 = line_[index3];
+        auto value4 = line_[index4];
+        auto value5 = line_[index5];
+        auto value6 = line_[index6];
+
+        auto d1 = delayFrac - 1.0f;
+        auto d2 = delayFrac - 2.0f;
+        auto d3 = delayFrac - 3.0f;
+        auto d4 = delayFrac - 4.0f;
+        auto d5 = delayFrac - 5.0f;
+
+        auto c1 = -d1 * d2 * d3 * d4 * d5 / 120.0f;
+        auto c2 = d2 * d3 * d4 * d5 / 24.0f;
+        auto c3 = -d1 * d3 * d4 * d5 / 12.0f;
+        auto c4 = d1 * d2 * d4 * d5 / 12.0f;
+        auto c5 = -d1 * d2 * d3 * d5 / 24.0f;
+        auto c6 = d1 * d2 * d3 * d4 / 120.0f;
+
+        return value1 * c1
+               + (float)delayFrac
+                     * (value2 * c2 + value3 * c3 + value4 * c4 + value5 * c5
+                        + value6 * c6);
+    }
+
     inline const T Allpass(const T sample, size_t delay, const T coefficient)
     {
         T read  = line_[(write_ptr_ + delay) % max_size];
